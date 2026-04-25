@@ -1,6 +1,6 @@
 {
-    "name": "WK_huoyan1231COMLib",
-    "version_number": "1.0.0",
+    "name": "huoyan1231COMLib",
+    "version_number": "1.0.1",
     "website_url": "https://github.com/huoyan1231/WK_huoyan1231COMLib",
     "description": "Common library for huoyan1231's White Knuckle mods. Provides shared leaderboard management utilities — automatically disables leaderboards when any dependent mod exceeds the vanilla Trinket budget, and restores them after each run.",
     "dependencies": [
