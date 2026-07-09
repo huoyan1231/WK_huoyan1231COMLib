@@ -22,19 +22,33 @@ Ported and extended from `WKUnlimitedTrinkets`:
 - **Multi-mod coordination**: Multiple mods can register/unregister disable requests independently. Leaderboards are only restored when *all* requesters have cleared their requests.
 - **Auto-reset on run end**: Leaderboard state is fully reset after each run (`M_Gamemode.Finish`) to prevent state leaking into subsequent runs.
 
+#### Achievement Management (Steam)
+
+Intercepts the game's **single** Steam-achievement upload entry point — `CL_AchievementManager.GameAchievement.GetSteamAchievement()` (which calls `new Achievement(id).Trigger(true)`) — via a Harmony prefix:
+
+- **Disable Steam achievement uploads without losing progress**: When disabled, the Steam `Trigger` call is skipped, so your real Steam achievement profile is never polluted. In-game `flagged` state and XP are kept intact.
+- **Multi-mod coordination**: Multiple mods can register/unregister disable requests independently. Steam uploads stay blocked until *all* requesters have cleared.
+- **Global hard switch**: A separate `SetSteamAchievementsDisabled(bool)` flag for an unconditional, run-independent block.
+- **Auto-reset on run end**: Per-run disable requests are cleared after each run (`M_Gamemode.Finish`); the global hard switch persists.
+
+> Why intercept `GetSteamAchievement` instead of `SetAchievementValue`?  
+> `SetAchievementValue` also drives in-game progression (flags, XP, unlock animations). Blocking there would break the game. `GetSteamAchievement` is the *only* method that touches Steam, so intercepting it disables uploads while leaving gameplay untouched.
+
 #### Public API for Mod Developers
 
-Other mods can use the `LeaderboardManager` static class:
+Other mods can use the `LeaderboardManager` and `AchievementManager` static classes:
 
 ```csharp
-// Disable leaderboards for this run (call from your StartFreshGamemode patch)
+// Leaderboards — disable for this run (call from your StartFreshGamemode patch)
 LeaderboardManager.DisableForThisRun("your.mod.guid");
-
-// Re-enable your request (will only restore if all other mods also cleared)
-LeaderboardManager.TryRestore("your.mod.guid");
-
-// Check if the current Trinket selection exceeds vanilla budget
+LeaderboardManager.TryRestore("your.mod.guid");                 // re-enable your request
 bool exceeded = LeaderboardManager.IsTrinketBudgetExceeded(trinketNamesList);
+
+// Steam achievements — disable uploads for this run (keeps in-game progress)
+AchievementManager.DisableForThisRun("your.mod.guid");
+AchievementManager.TryRestore("your.mod.guid");                 // clear your request
+AchievementManager.SetSteamAchievementsDisabled(true);          // unconditional global block
+bool blocked = AchievementManager.IsSteamAchievementsDisabled(); // query current state
 ```
 
 ### Installation
@@ -56,6 +70,7 @@ huoyan1231.whiteknuckle.comlib.cfg
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `EnableLeaderboardManagement` | `true` | Set to `false` to disable all leaderboard management patches |
+| `EnableAchievementManagement` | `true` | Set to `false` to disable the Steam achievement interception patches |
 
 ### Dependencies
 
@@ -82,19 +97,33 @@ huoyan1231.whiteknuckle.comlib.cfg
 - **多 Mod 协调**：多个 Mod 可独立注册/撤销禁用请求；只有所有请求者都撤销后，排行榜才会恢复
 - **局结束自动重置**：每局结束（`M_Gamemode.Finish`）后完全重置排行榜状态，防止污染后续局
 
+#### Steam 成就管理
+
+通过 Harmony 前缀拦截游戏向 Steam 上传成就的**唯一**入口 —— `CL_AchievementManager.GameAchievement.GetSteamAchievement()`（其内部调用 `new Achievement(id).Trigger(true)`）：
+
+- **禁用 Steam 成就上传但不丢失进度**：禁用时跳过 Steam 的 `Trigger` 调用，真实 Steam 成就档案不会被污染；游戏内 `flagged` 状态与经验值保持不变
+- **多 Mod 协调**：多个 Mod 可独立注册/撤销禁用请求；只有所有请求者都撤销后，Steam 上传才会恢复
+- **全局硬开关**：另提供 `SetSteamAchievementsDisabled(bool)` 用于无条件、跨局常驻的禁用
+- **局结束自动重置**：每局结束（`M_Gamemode.Finish`）清除「按局」禁用请求；全局硬开关不受影响
+
+> 为什么拦截 `GetSteamAchievement` 而不是 `SetAchievementValue`？  
+> `SetAchievementValue` 同时驱动游戏内进度（flag、经验、解锁动画），拦截它会破坏游戏。`GetSteamAchievement` 是**唯一**触碰 Steam 的方法，拦截它即可在不影响游玩的前提下禁用上传。
+
 #### 面向 Mod 开发者的公共 API
 
-其他 Mod 可使用 `LeaderboardManager` 静态类：
+其他 Mod 可使用 `LeaderboardManager` 与 `AchievementManager` 静态类：
 
 ```csharp
-// 禁用排行榜（在你的 StartFreshGamemode Patch 中调用）
+// 排行榜 —— 本局禁用（在你的 StartFreshGamemode Patch 中调用）
 LeaderboardManager.DisableForThisRun("your.mod.guid");
-
-// 撤销你的禁用请求（只有所有 Mod 都撤销后才真正恢复）
-LeaderboardManager.TryRestore("your.mod.guid");
-
-// 检查当前 Trinket 组合是否超出原版预算
+LeaderboardManager.TryRestore("your.mod.guid");                  // 撤销你的请求
 bool exceeded = LeaderboardManager.IsTrinketBudgetExceeded(trinketNamesList);
+
+// Steam 成就 —— 本局禁用上传（保留游戏内进度）
+AchievementManager.DisableForThisRun("your.mod.guid");
+AchievementManager.TryRestore("your.mod.guid");                  // 撤销你的请求
+AchievementManager.SetSteamAchievementsDisabled(true);           // 无条件全局禁用
+bool blocked = AchievementManager.IsSteamAchievementsDisabled(); // 查询当前状态
 ```
 
 ### 安装
@@ -116,6 +145,7 @@ huoyan1231.whiteknuckle.comlib.cfg
 | 配置项 | 默认值 | 说明 |
 |--------|--------|------|
 | `EnableLeaderboardManagement` | `true` | 设为 `false` 可禁用所有排行榜管理补丁 |
+| `EnableAchievementManagement` | `true` | 设为 `false` 可禁用 Steam 成就拦截补丁 |
 
 ---
 
@@ -153,7 +183,7 @@ See [LICENSE](LICENSE) file for full text. / 完整许可证文本见 [LICENSE](
 
 **This code was generated with assistance from AI (WorkBuddy).**
 
-- **Purpose / 用途**: White Knuckle BepInEx common library, leaderboard management ported from WKUnlimitedTrinkets
-- **Generated Date / 生成日期**: 2026-04-25
+- **Purpose / 用途**: White Knuckle BepInEx common library — leaderboard management (ported from WKUnlimitedTrinkets) and Steam achievement management (Harmony-intercepted `GetSteamAchievement` with a multi-mod callable disable API)
+- **Generated Date / 生成日期**: 2026-04-25 (achievement management added 2026-07-09)
 
 本代码在 AI（WorkBuddy）辅助下生成。所有代码经项目维护者审查。
